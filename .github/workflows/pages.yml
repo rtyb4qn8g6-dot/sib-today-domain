@@ -1,0 +1,48 @@
+name: Publish sib-today.ru
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '42 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: rtyb4qn8g6-dot/sib-today-pages
+          ref: main
+          path: public-source
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - name: Copy the published frontend and afisha
+        shell: bash
+        run: |
+          mkdir _site
+          cd public-source
+          cp .nojekyll index.html 404.html app-v27.js styles-v27.css leaflet.css leaflet.js city-evening.jpg bot-avatar.jpg ../_site/
+          cd ..
+          curl --fail --silent --show-error --retry 2 --retry-all-errors --connect-timeout 8 --max-time 25 \
+            --output _site/events.json 'https://rtyb4qn8g6-dot.github.io/sib-today-pages/events.json'
+          node -e "const v = require('./_site/events.json'); if (!Array.isArray(v.events) || !v.events.length || !Array.isArray(v.sources)) throw new Error('Public event feed is missing')"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
