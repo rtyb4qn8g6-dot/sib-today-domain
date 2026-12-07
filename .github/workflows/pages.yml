@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -17,12 +18,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 8
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,14 +33,34 @@ jobs:
         shell: bash
         run: |
           mkdir _site
-          cd public-source
-          cp .nojekyll index.html 404.html app-v27.js styles-v27.css leaflet.css leaflet.js city-evening.jpg bot-avatar.jpg ../_site/
-          cd ..
-          curl --fail --silent --show-error --retry 2 --retry-all-errors --connect-timeout 8 --max-time 25 \
-            --output _site/events.json 'https://rtyb4qn8g6-dot.github.io/sib-today-pages/events.json'
+          cp public-source/{.nojekyll,index.html,404.html,app-v27.js,styles-v27.css,leaflet.css,leaflet.js,city-evening.jpg,bot-avatar.jpg} _site/
+          curl --fail --silent --show-error --retry 2 --retry-all-errors --connect-timeout 8 --max-time 25 --output _site/events.json 'https://rtyb4qn8g6-dot.github.io/sib-today-pages/events.json'
           node -e "const v = require('./_site/events.json'); if (!Array.isArray(v.events) || !v.events.length || !Array.isArray(v.sources)) throw new Error('Public event feed is missing')"
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Wait for the Pages artifact to become discoverable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          artifact_api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages"
+          for attempt in {1..12}; do
+            if [[ "$(gh api "$artifact_api" --jq '.artifacts | any(.name == "github-pages" and (.expired | not))')" == true ]]; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::The GitHub Pages artifact is not listed by the Actions API"
+          exit 1
       - id: deployment
         uses: actions/deploy-pages@v4
