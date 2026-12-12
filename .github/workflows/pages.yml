@@ -24,6 +24,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          path: release-tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
           repository: rtyb4qn8g6-dot/sib-today-pages
           ref: main
           path: public-source
@@ -36,6 +40,10 @@ jobs:
           cp public-source/{.nojekyll,index.html,404.html,app-v27.js,styles-v27.css,leaflet.css,leaflet.js,city-evening.jpg,bot-avatar.jpg} _site/
           curl --fail --silent --show-error --retry 2 --retry-all-errors --connect-timeout 8 --max-time 25 --output _site/events.json 'https://rtyb4qn8g6-dot.github.io/sib-today-pages/events.json'
           node -e "const v = require('./_site/events.json'); if (!Array.isArray(v.events) || !v.events.length || !Array.isArray(v.sources)) throw new Error('Public event feed is missing')"
+      - name: Refresh cinema showtimes
+        run: |
+          cp public-source/cinema.json _site/cinema.json
+          python3 release-tools/update-cinema-sessions.py _site/cinema.json
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
